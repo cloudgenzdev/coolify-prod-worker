@@ -40,9 +40,23 @@
     .shot-box img { width: 100%; height: 86px; object-fit: cover; object-position: top; border-radius: 6px; display: block; background: #EAE6DC; }
     .shot-box span { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-top: 4px; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(23,21,18,0.4); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .modal { width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; padding: 22px; }
-    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    @media (max-width: 640px) { .grid, .row2 { grid-template-columns: 1fr; } .shots { grid-template-columns: 1fr !important; } }
+    .modal { width: 100%; max-width: 680px; max-height: 92vh; overflow-y: auto; padding: 24px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+    .section-title { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; margin-bottom: 18px; }
+    .toggle-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: var(--muted-bg); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; cursor: pointer; transition: 0.15s; }
+    .toggle-card:hover { border-color: #D6CFC2; background: #fff; }
+    .toggle-title { font-size: 12px; font-weight: 600; color: var(--ink); display: block; }
+    .toggle-desc { font-size: 11px; color: var(--muted); display: block; margin-top: 2px; line-height: 1.3; }
+    .switch { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; margin-top: 2px; }
+    .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .slider { position: absolute; inset: 0; background: #D6CFC2; border-radius: 999px; transition: 0.2s; }
+    .slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+    .btn-sm { padding: 7px 10px; font-size: 11px; border-radius: 9px; }
+    @media (max-width: 640px) { .grid, .row2, .toggle-grid { grid-template-columns: 1fr; } .shots { grid-template-columns: 1fr !important; } }
   </style>
 </head>
 <body>
@@ -93,9 +107,9 @@
             enabled: site.enabled !== false,
           }
         : {
-            id: null, name: '', url: 'https://', browser: 'chromium', interval_minutes: 30,
+            id: null, name: '', url: '', browser: 'chromium', interval_minutes: 30,
             wait_after_load_ms: 1500, max_diff_percent: 1.0, screenshot_enabled: true,
-            expected_text: '', selectors: '', react_root_selector: '#root', mask_selectors: '', enabled: true,
+            expected_text: '', selectors: '', react_root_selector: '', mask_selectors: '', enabled: true,
           };
       render();
     }
@@ -154,6 +168,22 @@
 
     function esc(s) {
       return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function formatIST(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso);
+      return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      }).format(d) + ' IST';
     }
 
     function renderShots(s, cacheBust) {
@@ -275,20 +305,20 @@
                       ${s.last_diff_percent !== null ? `<span>&bull; Diff: ${s.last_diff_percent}%</span>` : ''}
                     </div>
 
-                    ${s.last_run_at ? `<div style="font-size:11px;color:var(--muted)">Last checked: <span class="mono">${esc(s.last_run_at)}</span></div>` : ''}
+                    ${s.last_run_at ? `<div style="font-size:11px;color:var(--muted)">Last checked: <span class="mono">${esc(formatIST(s.last_run_at))}</span></div>` : ''}
                     ${s.last_error ? `<div style="font-size:11px;color:var(--fail);background:var(--fail-bg);border:1px solid #FECACA;border-radius:10px;padding:8px;word-break:break-word">${esc(s.last_error)}</div>` : ''}
 
                     ${renderShots(s, cacheBust)}
 
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid var(--border);margin-top:auto">
-                      <button class="btn btn-sec" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','baseline')">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--border);margin-top:auto">
+                      <button class="btn btn-sec btn-sm" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','baseline')">
                         ${isBusy ? 'Running...' : 'Capture Baseline'}
                       </button>
-                      <button class="btn btn-primary" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','run')">
-                        Run Check Now
+                      <button class="btn btn-primary btn-sm" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','run')">
+                        Run Check
                       </button>
-                      <button class="btn btn-sec" onclick='openModal(${JSON.stringify(s).replace(/'/g, "&#39;")})'>Edit</button>
-                      <button class="btn btn-danger" style="margin-left:auto" onclick='removeSite(${JSON.stringify({ id: s.id, name: s.name }).replace(/'/g, "&#39;")})'>Delete</button>
+                      <button class="btn btn-sec btn-sm" onclick='openModal(${JSON.stringify(s).replace(/'/g, "&#39;")})'>Edit</button>
+                      <button class="btn btn-danger btn-sm" style="margin-left:auto" onclick='removeSite(${JSON.stringify({ id: s.id, name: s.name }).replace(/'/g, "&#39;")})'>Delete</button>
                     </div>
                   </div>
                 `;
@@ -301,47 +331,102 @@
           <div class="modal-backdrop" onclick="state.modal=null;render()">
             <form class="card modal" onclick="event.stopPropagation()" onsubmit="saveSite(event)">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-                <h3 style="margin:0;font-size:17px">${state.modal.id ? 'Edit Website' : 'Add Website'}</h3>
-                <button type="button" class="btn btn-sec" onclick="state.modal=null;render()">Close</button>
-              </div>
-              <div class="row2" style="margin-bottom:10px">
-                <div><label class="label">Website Name</label><input class="input" required placeholder="growth91" value="${esc(state.modal.name)}" oninput="state.modal.name=this.value" /></div>
-                <div><label class="label">URL</label><input class="input mono" required placeholder="https://growth91.com/" value="${esc(state.modal.url)}" oninput="state.modal.url=this.value" /></div>
-              </div>
-              <div class="row2" style="margin-bottom:10px">
                 <div>
-                  <label class="label">Browser</label>
+                  <h3 style="margin:0;font-size:18px">${state.modal.id ? 'Edit Website Monitor' : 'Add Website Monitor'}</h3>
+                  <div class="hint" style="margin-top:2px">Configure headless browser checks, expected content, and screenshot tolerance.</div>
+                </div>
+                <button type="button" class="btn btn-sec btn-sm" onclick="state.modal=null;render()">Close</button>
+              </div>
+              <div class="row2" style="margin-bottom:12px">
+                <div>
+                  <label class="label">Website Name</label>
+                  <input class="input" required placeholder="my-website" value="${esc(state.modal.name)}" oninput="state.modal.name=this.value" />
+                  <div class="hint">Short label used for R2 folder &amp; Grafana logs.</div>
+                </div>
+                <div>
+                  <label class="label">Target URL</label>
+                  <input class="input mono" required type="url" placeholder="https://example.com" value="${esc(state.modal.url)}" oninput="state.modal.url=this.value" />
+                  <div class="hint">Full web address to open in the browser.</div>
+                </div>
+              </div>
+              <div class="row2" style="margin-bottom:12px">
+                <div>
+                  <label class="label">Browser Engine</label>
                   <select class="input" onchange="state.modal.browser=this.value">
                     <option value="chromium" ${state.modal.browser === 'chromium' ? 'selected' : ''}>Chromium (Chrome)</option>
                     <option value="firefox" ${state.modal.browser === 'firefox' ? 'selected' : ''}>Firefox</option>
                     <option value="webkit" ${state.modal.browser === 'webkit' ? 'selected' : ''}>WebKit (Safari)</option>
                   </select>
+                  <div class="hint">Real headless browser used to render JS &amp; CSS.</div>
                 </div>
-                <div><label class="label">Check Interval (minutes)</label><input type="number" min="1" class="input mono" required value="${state.modal.interval_minutes}" oninput="state.modal.interval_minutes=this.value" /></div>
+                <div>
+                  <label class="label">Check Interval (minutes)</label>
+                  <input type="number" min="1" class="input mono" required value="${state.modal.interval_minutes}" oninput="state.modal.interval_minutes=this.value" />
+                  <div class="hint">How often scheduled checks run automatically.</div>
+                </div>
               </div>
-              <div class="row2" style="margin-bottom:10px">
-                <div><label class="label">Max Screenshot Diff % (e.g. 1.0)</label><input type="number" step="0.1" min="0" max="100" class="input mono" value="${state.modal.max_diff_percent}" oninput="state.modal.max_diff_percent=this.value" /></div>
-                <div><label class="label">Wait After Load (ms)</label><input type="number" step="100" min="0" class="input mono" value="${state.modal.wait_after_load_ms}" oninput="state.modal.wait_after_load_ms=this.value" /></div>
-              </div>
-              <div class="row2" style="margin-bottom:10px">
-                <div><label class="label">Expected Text (1 per line)</label><textarea rows="2" class="input mono" placeholder="Growth91 connects you" oninput="state.modal.expected_text=this.value">${esc(state.modal.expected_text)}</textarea></div>
-                <div><label class="label">CSS / ID Selectors (1 per line)</label><textarea rows="2" class="input mono" placeholder="#topNav&#10;h1" oninput="state.modal.selectors=this.value">${esc(state.modal.selectors)}</textarea></div>
+
+              <div class="section-title">Content &amp; Visual Assertions</div>
+              <div class="row2" style="margin-bottom:12px">
+                <div>
+                  <label class="label">Max Screenshot Diff %</label>
+                  <input type="number" step="0.1" min="0" max="100" class="input mono" placeholder="1.0" value="${state.modal.max_diff_percent}" oninput="state.modal.max_diff_percent=this.value" />
+                  <div class="hint">Allowed visual pixel change (e.g. 1%) before failing.</div>
+                </div>
+                <div>
+                  <label class="label">Wait After Load (ms)</label>
+                  <input type="number" step="100" min="0" class="input mono" placeholder="1500" value="${state.modal.wait_after_load_ms}" oninput="state.modal.wait_after_load_ms=this.value" />
+                  <div class="hint">Delay after page load so React/animations settle.</div>
+                </div>
               </div>
               <div class="row2" style="margin-bottom:12px">
-                <div><label class="label">React Root Selector (white-screen check)</label><input class="input mono" placeholder="#root" value="${esc(state.modal.react_root_selector)}" oninput="state.modal.react_root_selector=this.value" /></div>
-                <div><label class="label">Mask Selectors (hide clocks/banners, 1/line)</label><input class="input mono" placeholder=".live-ticker" value="${esc(state.modal.mask_selectors)}" oninput="state.modal.mask_selectors=this.value" /></div>
+                <div>
+                  <label class="label">Expected Text (1 per line)</label>
+                  <textarea rows="2" class="input mono" placeholder="Welcome to Example&#10;Get Started" oninput="state.modal.expected_text=this.value">${esc(state.modal.expected_text)}</textarea>
+                  <div class="hint">Visible words checked inside rendered &lt;body&gt; text.</div>
+                </div>
+                <div>
+                  <label class="label">CSS / ID Selectors (1 per line)</label>
+                  <textarea rows="2" class="input mono" placeholder="header nav&#10;.hero-title&#10;footer" oninput="state.modal.selectors=this.value">${esc(state.modal.selectors)}</textarea>
+                  <div class="hint">Elements that must exist and be visible on screen.</div>
+                </div>
               </div>
-              <div style="display:flex;gap:16px;margin-bottom:16px;font-size:12px">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" ${state.modal.screenshot_enabled ? 'checked' : ''} onchange="state.modal.screenshot_enabled=this.checked" />
-                  Screenshot Compare Check
+              <div class="row2" style="margin-bottom:4px">
+                <div>
+                  <label class="label">React Root Selector</label>
+                  <input class="input mono" placeholder="#root (optional)" value="${esc(state.modal.react_root_selector)}" oninput="state.modal.react_root_selector=this.value" />
+                  <div class="hint">White-screen check: fails if this container stays empty.</div>
+                </div>
+                <div>
+                  <label class="label">Mask Selectors (1 per line)</label>
+                  <textarea rows="2" class="input mono" placeholder=".testimonial-slider&#10;.cookie-banner" oninput="state.modal.mask_selectors=this.value">${esc(state.modal.mask_selectors)}</textarea>
+                  <div class="hint">Hides rotating carousels, clocks, or popups during diff.</div>
+                </div>
+              </div>
+
+              <div class="toggle-grid">
+                <label class="toggle-card">
+                  <span>
+                    <span class="toggle-title">Screenshot Compare Check</span>
+                    <span class="toggle-desc">Compare full-page screenshot vs. baseline image.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" ${state.modal.screenshot_enabled ? 'checked' : ''} onchange="state.modal.screenshot_enabled=this.checked" />
+                    <span class="slider"></span>
+                  </span>
                 </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" ${state.modal.enabled ? 'checked' : ''} onchange="state.modal.enabled=this.checked" />
-                  Enabled (Auto-Schedule)
+                <label class="toggle-card">
+                  <span>
+                    <span class="toggle-title">Enabled (Auto-Schedule)</span>
+                    <span class="toggle-desc">Run checks automatically on the interval above.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" ${state.modal.enabled ? 'checked' : ''} onchange="state.modal.enabled=this.checked" />
+                    <span class="slider"></span>
+                  </span>
                 </label>
               </div>
-              <div style="display:flex;justify-content:flex-end;gap:8px">
+              <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px solid var(--border)">
                 <button type="button" class="btn btn-sec" onclick="state.modal=null;render()">Cancel</button>
                 <button type="submit" class="btn btn-primary">Save Website</button>
               </div>
