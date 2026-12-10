@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,7 +272,20 @@ export function startScheduler({ localStorePath, dryRun = false, tickMs = 30_000
   return () => clearInterval(timer);
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function matchesEntryPath(candidatePath, currentPath) {
+  if (!candidatePath) return false;
+  try {
+    return fsSync.realpathSync(candidatePath) === fsSync.realpathSync(currentPath);
+  } catch {
+    return path.resolve(candidatePath) === path.resolve(currentPath);
+  }
+}
+
+const currentFilePath = fileURLToPath(import.meta.url);
+// PM2 fork mode invokes ProcessContainerFork.js as argv[1] and sets pm_exec_path to the target script.
+const isMain =
+  matchesEntryPath(process.argv[1], currentFilePath) ||
+  matchesEntryPath(process.env.pm_exec_path, currentFilePath);
 if (isMain) {
   const port = Number(process.env.PORT || 3456);
   const dryRun = process.env.DRY_RUN === 'true';
