@@ -205,11 +205,17 @@ export async function runSiteCheck(site, { dryRun = false, localStorePath } = {}
         }
         if (report.screenshotPath) {
           actualKey = `browser-monitor/${slug}/latest.png`;
-          await uploadPngFileToR2(report.screenshotPath, actualKey).catch(() => {});
+          await uploadPngFileToR2(report.screenshotPath, actualKey).catch((e) => {
+            console.error('[r2] latest upload failed:', e?.message || e);
+            actualKey = '';
+          });
         }
         if (report.diffPath) {
           diffKey = `browser-monitor/${slug}/${stamp}_diff.png`;
-          await uploadPngFileToR2(report.diffPath, diffKey).catch(() => {});
+          await uploadPngFileToR2(report.diffPath, diffKey).catch((e) => {
+            console.error('[r2] diff upload failed:', e?.message || e);
+            diffKey = '';
+          });
         }
       }
 
