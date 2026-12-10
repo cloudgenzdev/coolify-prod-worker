@@ -1,0 +1,24 @@
+[
+  {
+    "name": "cloudgenz-hub",
+    "url": "https://hub.cloudgenz.com",
+    "enabled": true,
+    "browser": "chromium",
+    "viewport": { "width": 1440, "height": 900 },
+    "timeoutMs": 30000,
+    "waitAfterLoadMs": 1500,
+    "expectedText": ["CloudGenZ Hub"],
+    "selectors": ["#root", "form", "button[type=\"submit\"]"],
+    "reactRootSelector": "#root",
+    "failOnConsoleError": false,
+    "failOnPageError": true,
+    "failOnHttpError": true,
+    "screenshot": {
+      "enabled": true,
+      "fullPage": true,
+      "compareWithBaseline": true,
+      "maxDiffPercent": 5.0,
+      "maskSelectors": []
+    }
+  }
+]

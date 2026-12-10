@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser Monitor</title>
+  <style>
+    :root {
+      --bg: #F6F4EF; --surface: #FFFFFF; --muted-bg: #FAF9F6; --chip: #EFECE5;
+      --border: #E5E0D5; --ink: #171512; --muted: #6B655D; --accent: #EA580C;
+      --ok: #047857; --ok-bg: #ECFDF5; --fail: #B91C1C; --fail-bg: #FEF2F2;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); }
+    .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+    header { position: sticky; top: 0; z-index: 20; background: rgba(246,244,239,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 18px; }
+    .topbar { height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .logo { width: 32px; height: 32px; border-radius: 10px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(23,21,18,0.04); }
+    .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; border-radius: 11px; padding: 8px 13px; cursor: pointer; border: 1px solid transparent; transition: 0.15s; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #C2410C; }
+    .btn-sec { background: #fff; border-color: var(--border); color: var(--ink); }
+    .btn-sec:hover:not(:disabled) { background: var(--muted-bg); }
+    .btn-danger { background: #fff; border-color: #FECACA; color: var(--fail); }
+    .btn-danger:hover { background: var(--fail-bg); }
+    .input { width: 100%; background: var(--muted-bg); border: 1px solid var(--border); border-radius: 11px; padding: 8px 11px; font-size: 13px; color: var(--ink); outline: none; }
+    .input:focus { border-color: var(--accent); background: #fff; }
+    .label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--chip); color: var(--muted); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border-color: #A7F3D0; }
+    .badge-fail { background: var(--fail-bg); color: var(--fail); border-color: #FECACA; }
+    .badge-accent { background: #FFF3EB; color: var(--accent); border-color: #FDBA74; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+    .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .shot-box { background: var(--muted-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px; text-align: center; cursor: pointer; }
+    .shot-box img { width: 100%; height: 86px; object-fit: cover; object-position: top; border-radius: 6px; display: block; background: #EAE6DC; }
+    .shot-box span { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(23,21,18,0.4); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal { width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; padding: 22px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 640px) { .grid, .row2, .shots { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    const app = document.getElementById('app');
+    let state = { auth: null, sites: [], modal: null, lightbox: null, busyId: null, notice: null };
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Request failed (' + res.status + ')');
+      return json;
+    }
+
+    async function boot() {
+      state.auth = await api('/api/auth/check');
+      if (state.auth.authenticated) await loadSites();
+      else render();
+    }
+
+    async function loadSites() {
+      const res = await api('/api/sites');
+      state.sites = res.sites || [];
+      render();
+    }
+
+    function openModal(site = null) {
+      state.modal = site
+        ? {
+            id: site.id,
+            name: site.name,
+            url: site.url,
+            browser: site.browser || 'chromium',
+            interval_minutes: site.interval_minutes || 30,
+            wait_after_load_ms: site.wait_after_load_ms ?? 1500,
+            max_diff_percent: site.max_diff_percent ?? 1.0,
+            screenshot_enabled: site.screenshot_enabled !== false,
+            expected_text: (site.expected_text || []).join('\n'),
+            selectors: (site.selectors || []).join('\n'),
+            react_root_selector: site.react_root_selector || '',
+            mask_selectors: (site.mask_selectors || []).join('\n'),
+            enabled: site.enabled !== false,
+          }
+        : {
+            id: null, name: '', url: 'https://', browser: 'chromium', interval_minutes: 30,
+            wait_after_load_ms: 1500, max_diff_percent: 1.0, screenshot_enabled: true,
+            expected_text: '', selectors: '', react_root_selector: '#root', mask_selectors: '', enabled: true,
+          };
+      render();
+    }
+
+    async function saveSite(e) {
+      e.preventDefault();
+      const f = state.modal;
+      const body = {
+        name: f.name, url: f.url, browser: f.browser,
+        interval_minutes: Number(f.interval_minutes),
+        wait_after_load_ms: Number(f.wait_after_load_ms),
+        max_diff_percent: Number(f.max_diff_percent),
+        screenshot_enabled: f.screenshot_enabled,
+        expected_text: f.expected_text,
+        selectors: f.selectors,
+        react_root_selector: f.react_root_selector,
+        mask_selectors: f.mask_selectors,
+        enabled: f.enabled,
+      };
+      try {
+        if (f.id) await api('/api/sites/' + encodeURIComponent(f.id), { method: 'PUT', body });
+        else await api('/api/sites', { method: 'POST', body });
+        state.modal = null;
+        state.notice = { ok: true, text: 'Website saved cleanly.' };
+        await loadSites();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function triggerAction(id, kind) {
+      state.busyId = id;
+      state.notice = null;
+      render();
+      try {
+        const res = await api('/api/sites/' + encodeURIComponent(id) + '/' + kind, { method: 'POST' });
+        state.notice = {
+          ok: res.ok,
+          text: kind === 'baseline'
+            ? 'Baseline screenshot captured for ' + res.site.name + '. Inspect image below!'
+            : res.site.name + ' -> ' + res.site.last_status + (res.site.last_error ? ': ' + res.site.last_error : ''),
+        };
+      } catch (err) {
+        state.notice = { ok: false, text: err.message };
+      } finally {
+        state.busyId = null;
+        await loadSites();
+      }
+    }
+
+    async function removeSite(site) {
+      if (!confirm('Delete monitor "' + site.name + '"?')) return;
+      await api('/api/sites/' + encodeURIComponent(site.id), { method: 'DELETE' });
+      await loadSites();
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function render() {
+      if (!state.auth) return;
+
+      if (!state.auth.authenticated) {
+        app.innerHTML = `
+          <div style="min-height:100vh;display:grid;place-items:center;padding:16px">
+            <form id="loginForm" class="card" style="width:100%;max-width:360px;padding:28px">
+              <div style="text-align:center;margin-bottom:20px">
+                <div class="logo" style="margin:0 auto 10px;width:42px;height:42px;border-radius:12px">BM</div>
+                <h2 style="margin:0;font-size:19px">Browser Monitor</h2>
+                <p style="margin:4px 0 0;font-size:12px;color:var(--muted)">Sign in with UI_PASSWORD from .env</p>
+              </div>
+              ${!state.auth.passwordConfigured ? '<p class="badge badge-fail" style="display:block;border-radius:10px;padding:8px;margin-bottom:12px">UI_PASSWORD missing in .env</p>' : ''}
+              <label class="label">Password</label>
+              <input id="pwInput" type="password" class="input" required autofocus placeholder="Enter password" style="margin-bottom:12px" />
+              <div id="loginErr" style="color:var(--fail);font-size:12px;margin-bottom:10px"></div>
+              <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:10px">Sign In</button>
+            </form>
+          </div>`;
+        document.getElementById('loginForm').onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            await api('/api/login', { method: 'POST', body: { password: document.getElementById('pwInput').value } });
+            await boot();
+          } catch (err) {
+            document.getElementById('loginErr').textContent = err.message;
+          }
+        };
+        return;
+      }
+
+      const failingCount = state.sites.filter((s) => s.last_status === 'FAIL').length;
+      const cacheBust = Date.now();
+
+      app.innerHTML = `
+        <header>
+          <div class="container topbar">
+            <div class="brand">
+              <div class="logo">BM</div>
+              <span>Browser Monitor</span>
+              <span class="badge">${state.auth.storage === 'd1-hub' ? 'D1 Cloud Sync' : 'Local Mode'}</span>
+              ${state.auth.r2Configured ? '<span class="badge badge-ok">R2 Connected</span>' : '<span class="badge">Local PNGs</span>'}
+              ${state.auth.lokiConfigured ? '<span class="badge badge-ok">Loki Connected</span>' : '<span class="badge">Loki Dry-Run</span>'}
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn btn-sec" onclick="loadSites()">Refresh</button>
+              <button class="btn btn-primary" onclick="openModal()">+ Add Website</button>
+              <button class="btn btn-sec" onclick="api('/api/logout',{method:'POST'}).then(boot)">Logout</button>
+            </div>
+          </div>
+        </header>
+
+        <main class="container" style="padding-top:24px;padding-bottom:48px">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px;align-items:center;justify-content:space-between">
+            <div>
+              <h1 style="margin:0;font-size:21px;letter-spacing:-0.02em">Monitored Websites (${state.sites.length})</h1>
+              <p style="margin:4px 0 0;font-size:12px;color:var(--muted)">Captures baseline screenshots, runs Playwright DOM &amp; pixel checks on schedule, and sends failures to Grafana Loki.</p>
+            </div>
+            ${failingCount > 0 ? `<span class="badge badge-fail">${failingCount} Failing</span>` : ''}
+          </div>
+
+          ${state.notice ? `<div class="card" style="padding:12px 16px;margin-bottom:16px;font-size:12px;border-color:${state.notice.ok ? '#A7F3D0' : '#FECACA'};background:${state.notice.ok ? 'var(--ok-bg)' : 'var(--fail-bg)'};color:${state.notice.ok ? 'var(--ok)' : 'var(--fail)'}">${esc(state.notice.text)}</div>` : ''}
+
+          ${state.sites.length === 0 ? `
+            <div class="card" style="padding:48px;text-align:center">
+              <p style="margin:0 0 12px;color:var(--muted);font-size:13px">No websites added yet. Click <strong>+ Add Website</strong>, then click <strong>Capture Baseline</strong>.</p>
+              <button class="btn btn-primary" onclick="openModal()">+ Add Website</button>
+            </div>
+          ` : `
+            <div class="grid">
+              ${state.sites.map((s) => {
+                const isBusy = state.busyId === s.id || s.running;
+                const stBadge = s.last_status === 'FAIL' ? 'badge-fail' : s.last_status === 'SUCCESS' ? 'badge-ok' : '';
+                return `
+                  <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                      <div style="min-w:0">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                          <strong style="font-size:15px">${esc(s.name)}</strong>
+                          <span class="badge ${stBadge}">${esc(s.last_status || 'PENDING')}</span>
+                          ${!s.enabled ? '<span class="badge">Paused</span>' : ''}
+                        </div>
+                        <a href="${esc(s.url)}" target="_blank" class="mono" style="font-size:11px;color:var(--accent);text-decoration:none;word-break:break-all">${esc(s.url)}</a>
+                      </div>
+                      <span class="badge badge-accent mono">Every ${s.interval_minutes}m</span>
+                    </div>
+
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:var(--muted)" class="mono">
+                      <span>Browser: ${esc(s.browser)}</span>
+                      <span>&bull; Max Diff: ${s.max_diff_percent}%</span>
+                      ${s.last_duration_ms !== null ? `<span>&bull; ${s.last_duration_ms}ms</span>` : ''}
+                      ${s.last_diff_percent !== null ? `<span>&bull; Diff: ${s.last_diff_percent}%</span>` : ''}
+                    </div>
+
+                    ${s.last_run_at ? `<div style="font-size:11px;color:var(--muted)">Last checked: <span class="mono">${esc(s.last_run_at)}</span></div>` : ''}
+                    ${s.last_error ? `<div style="font-size:11px;color:var(--fail);background:var(--fail-bg);border:1px solid #FECACA;border-radius:10px;padding:8px;word-break:break-word">${esc(s.last_error)}</div>` : ''}
+
+                    ${s.screenshot_enabled !== false ? `
+                      <div class="shots">
+                        <div class="shot-box" onclick="state.lightbox='/api/image?id=${encodeURIComponent(s.id)}&kind=baseline&t=${cacheBust}';render()">
+                          <img src="/api/image?id=${encodeURIComponent(s.id)}&kind=baseline&t=${cacheBust}" onerror="this.style.opacity=0.2" />
+                          <span>Baseline</span>
+                        </div>
+                        <div class="shot-box" onclick="state.lightbox='/api/image?id=${encodeURIComponent(s.id)}&kind=actual&t=${cacheBust}';render()">
+                          <img src="/api/image?id=${encodeURIComponent(s.id)}&kind=actual&t=${cacheBust}" onerror="this.style.opacity=0.2" />
+                          <span>Latest Run</span>
+                        </div>
+                        <div class="shot-box" onclick="state.lightbox='/api/image?id=${encodeURIComponent(s.id)}&kind=diff&t=${cacheBust}';render()">
+                          <img src="/api/image?id=${encodeURIComponent(s.id)}&kind=diff&t=${cacheBust}" onerror="this.style.opacity=0.2" />
+                          <span>Visual Diff</span>
+                        </div>
+                      </div>
+                    ` : ''}
+
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid var(--border);margin-top:auto">
+                      <button class="btn btn-sec" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','baseline')">
+                        ${isBusy ? 'Running...' : 'Capture Baseline'}
+                      </button>
+                      <button class="btn btn-primary" ${isBusy ? 'disabled' : ''} onclick="triggerAction('${esc(s.id)}','run')">
+                        Run Check Now
+                      </button>
+                      <button class="btn btn-sec" onclick='openModal(${JSON.stringify(s).replace(/'/g, "&#39;")})'>Edit</button>
+                      <button class="btn btn-danger" style="margin-left:auto" onclick='removeSite(${JSON.stringify({ id: s.id, name: s.name }).replace(/'/g, "&#39;")})'>Delete</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </main>
+
+        ${state.modal ? `
+          <div class="modal-backdrop" onclick="state.modal=null;render()">
+            <form class="card modal" onclick="event.stopPropagation()" onsubmit="saveSite(event)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                <h3 style="margin:0;font-size:17px">${state.modal.id ? 'Edit Website' : 'Add Website'}</h3>
+                <button type="button" class="btn btn-sec" onclick="state.modal=null;render()">Close</button>
+              </div>
+              <div class="row2" style="margin-bottom:10px">
+                <div><label class="label">Website Name</label><input class="input" required placeholder="growth91" value="${esc(state.modal.name)}" oninput="state.modal.name=this.value" /></div>
+                <div><label class="label">URL</label><input class="input mono" required placeholder="https://growth91.com/" value="${esc(state.modal.url)}" oninput="state.modal.url=this.value" /></div>
+              </div>
+              <div class="row2" style="margin-bottom:10px">
+                <div>
+                  <label class="label">Browser</label>
+                  <select class="input" onchange="state.modal.browser=this.value">
+                    <option value="chromium" ${state.modal.browser === 'chromium' ? 'selected' : ''}>Chromium (Chrome)</option>
+                    <option value="firefox" ${state.modal.browser === 'firefox' ? 'selected' : ''}>Firefox</option>
+                    <option value="webkit" ${state.modal.browser === 'webkit' ? 'selected' : ''}>WebKit (Safari)</option>
+                  </select>
+                </div>
+                <div><label class="label">Check Interval (minutes)</label><input type="number" min="1" class="input mono" required value="${state.modal.interval_minutes}" oninput="state.modal.interval_minutes=this.value" /></div>
+              </div>
+              <div class="row2" style="margin-bottom:10px">
+                <div><label class="label">Max Screenshot Diff % (e.g. 1.0)</label><input type="number" step="0.1" min="0" max="100" class="input mono" value="${state.modal.max_diff_percent}" oninput="state.modal.max_diff_percent=this.value" /></div>
+                <div><label class="label">Wait After Load (ms)</label><input type="number" step="100" min="0" class="input mono" value="${state.modal.wait_after_load_ms}" oninput="state.modal.wait_after_load_ms=this.value" /></div>
+              </div>
+              <div class="row2" style="margin-bottom:10px">
+                <div><label class="label">Expected Text (1 per line)</label><textarea rows="2" class="input mono" placeholder="Growth91 connects you" oninput="state.modal.expected_text=this.value">${esc(state.modal.expected_text)}</textarea></div>
+                <div><label class="label">CSS / ID Selectors (1 per line)</label><textarea rows="2" class="input mono" placeholder="#topNav&#10;h1" oninput="state.modal.selectors=this.value">${esc(state.modal.selectors)}</textarea></div>
+              </div>
+              <div class="row2" style="margin-bottom:12px">
+                <div><label class="label">React Root Selector (white-screen check)</label><input class="input mono" placeholder="#root" value="${esc(state.modal.react_root_selector)}" oninput="state.modal.react_root_selector=this.value" /></div>
+                <div><label class="label">Mask Selectors (hide clocks/banners, 1/line)</label><input class="input mono" placeholder=".live-ticker" value="${esc(state.modal.mask_selectors)}" oninput="state.modal.mask_selectors=this.value" /></div>
+              </div>
+              <div style="display:flex;gap:16px;margin-bottom:16px;font-size:12px">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" ${state.modal.screenshot_enabled ? 'checked' : ''} onchange="state.modal.screenshot_enabled=this.checked" />
+                  Screenshot Compare Check
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" ${state.modal.enabled ? 'checked' : ''} onchange="state.modal.enabled=this.checked" />
+                  Enabled (Auto-Schedule)
+                </label>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <button type="button" class="btn btn-sec" onclick="state.modal=null;render()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Website</button>
+              </div>
+            </form>
+          </div>
+        ` : ''}
+
+        ${state.lightbox ? `
+          <div class="modal-backdrop" onclick="state.lightbox=null;render()">
+            <div class="card" style="max-width:92vw;max-height:90vh;padding:12px;overflow:auto" onclick="event.stopPropagation()">
+              <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+                <button class="btn btn-sec" onclick="state.lightbox=null;render()">Close</button>
+              </div>
+              <img src="${esc(state.lightbox)}" style="max-width:100%;border-radius:8px;display:block" />
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    boot();
+  </script>
+</body>
+</html>

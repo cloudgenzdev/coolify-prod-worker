@@ -1,0 +1,9 @@
+node_modules/
+.env
+screenshots/
+.run-tmp/
+test-results/
+playwright-report/
+tests/*.spec.js-snapshots/
+tests/baselines/
+test-tmp/

@@ -1,0 +1,20 @@
+{
+  "name": "browser-monitor",
+  "version": "1.0.0",
+  "description": "Playwright Test (@playwright/test) Web UI, Scheduler & Screenshot Diff Monitor syncing with Hub D1, Cloudflare R2 & Grafana Loki",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "npx playwright test",
+    "baseline": "npx playwright test --update-snapshots",
+    "dry-run": "node -e \"import('node:child_process').then(m => m.execSync('npx playwright test', { stdio: 'inherit', env: { ...process.env, DRY_RUN: 'true' } }))\"",
+    "report": "npx playwright show-report",
+    "install-browsers": "npx playwright install chromium",
+    "test": "node test/verify.js"
+  },
+  "dependencies": {
+    "@playwright/test": "^1.52.0",
+    "aws4fetch": "^1.0.20",
+    "dotenv": "^16.4.7"
+  }
+}
