@@ -114,15 +114,20 @@ for (const site of sites) {
           fullPage,
           maxDiffPixelRatio: maxDiffPercent / 100,
           mask,
+          animations: 'disabled',
           timeout: timeoutMs,
         });
       }
     } finally {
-      // Save latest screenshot for UI preview even when check passes
+      // Save latest screenshot to a file path so grafanaReporter/runnerEngine uploads latest.png even on SUCCESS runs
       if (screenshotEnabled) {
-        const latestBuf = await page.screenshot({ fullPage }).catch(() => null);
-        if (latestBuf) {
-          await testInfo.attach('latest-preview', { contentType: 'image/png', body: latestBuf });
+        const latestPath = testInfo.outputPath('latest-preview.png');
+        const captured = await page
+          .screenshot({ path: latestPath, fullPage, animations: 'disabled' })
+          .then(() => true)
+          .catch(() => false);
+        if (captured) {
+          await testInfo.attach('latest-preview', { contentType: 'image/png', path: latestPath });
         }
       }
 
